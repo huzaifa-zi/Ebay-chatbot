@@ -102,6 +102,33 @@ def _claude_reply(system_prompt, messages) -> str:
     return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
 
 
+# ------------------------------------------------------------------ voice notes
+TRANSCRIBE_PROMPT = (
+    "This is a WhatsApp voice message sent to a customer-service line. Transcribe exactly what the "
+    "speaker says. The speaker may use Urdu, Punjabi, Hindi or English, or a mix. If the speaker uses "
+    "Urdu, Hindi or Punjabi, write it in Roman Urdu (Latin letters). Otherwise write in the language "
+    "spoken. Output ONLY the transcript, with no comments. If there is no clear speech, output exactly "
+    "[UNCLEAR]."
+)
+
+
+def transcribe(audio_bytes: bytes, mime_type: str = "audio/ogg") -> str:
+    """Turn a voice note into text using Gemini (needs GEMINI_API_KEY, whichever
+    provider answers the chat). Returns the transcript, or '' if nothing was heard."""
+    from google import genai
+    from google.genai import types
+
+    if "gemini" not in _clients:
+        _clients["gemini"] = genai.Client()
+    mime = (mime_type or "audio/ogg").split(";")[0].strip() or "audio/ogg"
+    resp = _clients["gemini"].models.generate_content(
+        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
+        contents=[types.Part.from_bytes(data=audio_bytes, mime_type=mime), TRANSCRIBE_PROMPT],
+        config=types.GenerateContentConfig(temperature=0, max_output_tokens=2000),
+    )
+    return (resp.text or "").strip()
+
+
 # ------------------------------------------------------------------ public
 def get_reply(history, user_text):
     """history: list of {"role": "user"|"assistant", "content": str}.

@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from flask import Flask, request
 
 load_dotenv()
-from brain import get_reply  # noqa: E402
+from brain import get_reply, transcribe  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("nexora")
@@ -32,8 +32,11 @@ HISTORY_LIMIT = 12
 
 FALLBACK = ("Sorry, I'm having a technical problem right now. "
             "The NEXORA team will get back to you shortly.")
-NON_TEXT_REPLY = ("Sorry, I can only read text messages right now. "
+NON_TEXT_REPLY = ("Sorry, I can only read text and voice messages right now. "
                   "Please type your question and I'll be happy to help.")
+VOICE_FAIL_REPLY = ("Sorry, I couldn't understand that voice message. Please send it again or type your question.\n"
+                    "Maaf kijiye, voice message samajh nahi aaya. Dobara bhejein ya likh kar bata dein.")
+MAX_AUDIO_BYTES = 5 * 1024 * 1024  # roughly several minutes of voice note
 
 app = Flask(__name__)
 
@@ -105,6 +108,35 @@ def send_whatsapp(to, text):
         return False
 
 
+def fetch_media(media_id):
+    """Download a voice note from WhatsApp. Returns (bytes, mime_type)."""
+    headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}"}
+    info = requests.get(f"https://graph.facebook.com/{GRAPH_VERSION}/{media_id}",
+                        headers=headers, timeout=20)
+    info.raise_for_status()
+    meta = info.json()
+    if int(meta.get("file_size") or 0) > MAX_AUDIO_BYTES:
+        raise ValueError("voice note too large")
+    r = requests.get(meta["url"], headers=headers, timeout=30)
+    r.raise_for_status()
+    if len(r.content) > MAX_AUDIO_BYTES:
+        raise ValueError("voice note too large")
+    return r.content, meta.get("mime_type") or "audio/ogg"
+
+
+def voice_to_text(audio):
+    """Voice note -> transcript, or None if it could not be understood."""
+    try:
+        data, mime = fetch_media(audio["id"])
+        text = (transcribe(data, mime) or "").strip()
+    except Exception:
+        log.exception("Voice note failed")
+        return None
+    if not text or "[UNCLEAR]" in text.upper():
+        return None
+    return text
+
+
 def mark_read(msg_id):
     try:
         requests.post(_graph_url("messages"), timeout=10,
@@ -161,15 +193,26 @@ def handle_message(msg):
         return
 
     mark_read(msg_id)
-    text = msg.get("text", {}).get("body", "").strip() if msg.get("type") == "text" else ""
+    mtype = msg.get("type")
+    text = msg.get("text", {}).get("body", "").strip() if mtype == "text" else ""
 
     if sender == OWNER_WHATSAPP and text and handle_owner_command(text):
         return
-    if not text:
-        send_whatsapp(sender, NON_TEXT_REPLY)
-        return
     if is_paused(sender):  # a human is handling this customer
-        save_message(sender, "user", text)
+        if text:
+            save_message(sender, "user", text)
+        elif mtype == "audio":
+            save_message(sender, "user", "[Voice message, not transcribed]")
+        return
+
+    if mtype == "audio":
+        spoken = voice_to_text(msg.get("audio", {}))
+        if spoken is None:
+            send_whatsapp(sender, VOICE_FAIL_REPLY)
+            return
+        text = f"[Voice message] {spoken}"
+    elif not text:
+        send_whatsapp(sender, NON_TEXT_REPLY)
         return
 
     history = load_history(sender)
@@ -178,7 +221,7 @@ def handle_message(msg):
         if not reply:
             raise ValueError("empty reply")
     except Exception:
-        log.exception("Claude call failed")
+        log.exception("AI call failed")
         reply, handoff = FALLBACK, True
 
     save_message(sender, "user", text)
