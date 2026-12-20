@@ -1,4 +1,3 @@
-
 """Talk to the bot in your terminal -- no WhatsApp needed.
 Run:  python chat_test.py
 Type 'quit' to stop, 'reset' to start a fresh customer."""
@@ -8,7 +7,7 @@ load_dotenv()
 from brain import get_reply  # noqa: E402
 
 history = []
-print("NEXORA bot tester. You are the customer. Type 'quit' to exit.\n")
+print("NEXORAA bot tester. You are the customer. Type 'quit' to exit.\n")
 while True:
     try:
         user = input("Customer: ").strip()

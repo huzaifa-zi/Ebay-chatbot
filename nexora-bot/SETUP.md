@@ -1,4 +1,4 @@
-# NEXORA WhatsApp bot: setup guide
+# NEXORAA WhatsApp bot: setup guide
 
 Everything is built. Only the WhatsApp connection is left.
 
@@ -6,11 +6,11 @@ Everything is built. Only the WhatsApp connection is left.
 
 | File | Purpose |
 |---|---|
-| `system_prompt.txt` | The bot's instructions and all NEXORA service info. Edit this to change what the bot says. |
+| `system_prompt.txt` | The bot's instructions and all NEXORAA service info. Edit this to change what the bot says. |
 | `brain.py` | Sends the chat to Gemini (or Claude) and gets the reply. |
-| `app.py` | The WhatsApp webhook: receives messages, replies, remembers chats, alerts Asad on handoff. |
+| `app.py` | The WhatsApp webhook + admin dashboard (`/dashboard`): receives messages, replies, remembers chats, tags customers, alerts Asad on handoff. |
 | `chat_test.py` | Chat with the bot in your terminal, no WhatsApp needed. |
-| `test_questions.md` | 38 questions to test the bot. |
+| `test_questions.md` | 50 questions to test the bot. |
 | `.env.example` | Template for your secret settings. |
 
 ---
@@ -43,13 +43,25 @@ To switch to Claude later, just put an `ANTHROPIC_API_KEY` in `.env` and set `AI
 1. Create a free account on **github.com**, create a **private** repository, and upload all the files in this folder. Do NOT upload `.env`; the `.gitignore` already protects it.
 2. Create an account on **railway.app** (or render.com), click **New Project > Deploy from GitHub repo**, and pick your repository. It detects the `Procfile` automatically.
 3. In the service's **Variables** (or Environment) tab, add: `GEMINI_API_KEY`, `GEMINI_MODEL`, `WEBSITE_LINK`, `CONTACT_DETAILS`, and `VERIFY_TOKEN` (make up a long random text, e.g. `nexora-verify-84721-xk`).
-4. Generate a public domain in the service settings. You'll get something like `https://nexora-bot.up.railway.app`.
-5. Open that address in a browser. You should see: **NEXORA bot is running**.
+4. Generate a public domain in the service settings. You'll get something like `https://nexoraa-bot.up.railway.app`.
+5. Open that address in a browser. You should see: **NEXORAA bot is running**.
 
 Your webhook URL for Meta will be: `https://YOUR-DOMAIN/webhook`
 
 Free plans on some hosts "sleep" after inactivity, which delays replies. For a real business use a paid plan (about USD 5 per month).
-Chat memory is stored in a small database file. On many hosts this resets when the server restarts. That only means the bot forgets older conversations. For permanent memory, add a "volume" in the host settings and set `DB_PATH=/data/nexora.db`.
+
+### A4. Dashboard + permanent storage (volume) — do this before real customers
+The bot has a built-in **admin dashboard** at `https://YOUR-DOMAIN/dashboard`. It shows every customer chat, tags each customer by service (International / Pakistan account handling, Mentorship, MC011, MC999) and country, highlights handoff/paused customers, shows daily stats, and lets you edit the bot's instructions (prices, services, tone) with a Save button — the change applies to the next reply, with **no code change and no redeploy**.
+
+Two things must be set up in Railway for it:
+
+1. **Dashboard password.** In the service's **Variables** tab add `DASHBOARD_PASSWORD` with a strong password only you and Asad know. Never send it in chat. If this variable is missing, the dashboard stays completely disabled — it is never open without a password.
+2. **A Railway Volume (permanent storage).** Chat history, customer tags, lead status/notes, and your dashboard prompt edits all live in one small database file. Without a volume, Railway wipes that file on every redeploy/restart and everything is lost. To fix:
+   - In Railway, open your service > **Settings > Volumes** (or right-click the service canvas > **Add Volume**) and attach a volume with mount path **`/data`**.
+   - In **Variables**, add `DB_PATH` = `/data/nexora.db`.
+   - Redeploy. From then on the database sits on the volume and survives redeploys.
+
+Then open `https://YOUR-DOMAIN/dashboard`, log in with the password, and check the **Bot status** card says the bot is ON. The same page has a bot ON/OFF switch: OFF means messages are still recorded in the dashboard but the bot sends no replies (a human replies on WhatsApp manually).
 
 ---
 
@@ -76,6 +88,8 @@ WHATSAPP_TOKEN    = (token from B2.4)
 PHONE_NUMBER_ID   = (from B2.3)
 APP_SECRET        = (from B2.5)
 OWNER_WHATSAPP    = (Asad's number, digits only)
+HANDOFF_TEMPLATE_NAME     = nexoraa_handoff_alert
+HANDOFF_TEMPLATE_LANGUAGE = en
 ```
 
 ### B4. Connect the webhook
@@ -88,12 +102,23 @@ OWNER_WHATSAPP    = (Asad's number, digits only)
 2. Ask a question that triggers a handoff (e.g. "I want to pay"). Asad should get an alert.
 3. Test sending a voice note or photo. The bot asks for text.
 
-### B6. Handoff alerts: one important thing
-WhatsApp only lets the bot message Asad freely if Asad has messaged the bot number in the last 24 hours. If he hasn't, the alert will not arrive. Two fixes:
-- **Easiest:** set up the optional **Telegram alert** (create a bot with @BotFather, put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in Variables). Alerts then always arrive, instantly.
-- Or have Asad send "hi" to the bot number each morning.
+### B6. Handoff alerts: create the WhatsApp template (important)
+WhatsApp only lets the bot send Asad a normal text if Asad has messaged the bot number in the last 24 hours. A **pre-approved template message** can reach him any time, so the bot sends the handoff alert as a template first. (Telegram is blocked in Pakistan, so do not rely on the optional Telegram alert.)
 
-After a handoff, the bot stays silent for that customer for 3 hours (change with `HANDOFF_PAUSE_HOURS`) so Asad can reply himself. Asad can message the bot number `resume 923001234567` to turn the bot back on for that customer sooner, or `pause 923001234567` to silence it.
+Create the template once, in Meta Business Suite / WhatsApp Manager:
+1. Go to **WhatsApp Manager > Message templates > Create template**.
+2. Category: **Utility**. Name: `nexoraa_handoff_alert`. Language: **English** (`en`).
+3. Body text — copy exactly, including the 5 numbered variables:
+   ```
+   Assalam-o-Alaikum, NEXORAA bot needs a human for customer +{{1}}. Customer said: {{2}} Bot replied: {{3}} The bot is paused for {{4}} hours. Please reply to the customer on WhatsApp. To turn the bot back on sooner, message the bot number: resume {{5}}
+   ```
+4. When Meta asks for example values, use: `923001234567`, `I want to pay`, `I will connect you with the team.`, `3`, `923001234567`.
+5. Submit and wait for approval (often minutes, sometimes longer). The name and language must match `HANDOFF_TEMPLATE_NAME` and `HANDOFF_TEMPLATE_LANGUAGE` in your Variables.
+6. Test: trigger a handoff (e.g. send "I want to pay" to the bot) and check Asad receives the template alert.
+
+If the template is missing or not approved yet, the bot falls back to a normal text, which only arrives inside the 24-hour window — so finish this step before launch. Each template alert costs a small WhatsApp fee (about $0.015 for a Pakistani number).
+
+After a handoff, the bot stays silent for that customer for 3 hours (change with `HANDOFF_PAUSE_HOURS`) so Asad can reply himself. Asad can message the bot number `resume 923001234567` to turn the bot back on for that customer sooner, or `pause 923001234567` to silence it. If the customer writes again while paused, the bot stays silent but re-alerts Asad at most once every 30 minutes (change with `PAUSED_REALERT_MINUTES`), so urgent messages are not missed. Asad's own number is never treated as a customer: any non-command message from him gets the command help text, so test the bot from a different number.
 
 ### B7. Going public
 While your app is in "development mode", only people added as testers can message the bot. Before launch, complete **Business verification** and switch the app to **Live** mode in the Meta dashboard. Allow a day or two for verification.
@@ -101,5 +126,7 @@ While your app is in "development mode", only people added as testers can messag
 ---
 
 ## Keeping the bot good
-- Read real conversations weekly and tell me where the bot answered badly. I'll update `system_prompt.txt`.
-- To change a price or policy, edit `system_prompt.txt` and redeploy.
+- Read real conversations in the **dashboard** (`/dashboard`) weekly: check the "Needs attention" list, daily stats, and which service gets the most inquiries.
+- To change a price, service detail, or the bot's tone, open **Bot instructions** in the dashboard, edit, and press **Save** — it applies to the next reply, no redeploy. The last 10 versions are kept there with one-click restore, and "Reset to default" goes back to `system_prompt.txt`.
+- Note: once the dashboard is in use, its saved instructions win over `system_prompt.txt`. Editing the file and redeploying will NOT change the live bot until you press "Reset to default" in the dashboard.
+- Correct a customer's service tag/country, set lead status (New / Interested / Handoff / Converted / Lost), and add notes from the customer's dashboard page. Download the customer list any time with **Download CSV**.

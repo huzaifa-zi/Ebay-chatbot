@@ -1,4 +1,4 @@
-# NEXORA bot: test questions
+# NEXORAA bot: test questions
 
 Run `python chat_test.py` and try each of these. Tick them off. If an answer is
 wrong or too long, tell me and I'll adjust the prompt.
@@ -15,9 +15,9 @@ wrong or too long, tell me and I'll adjust the prompt.
 7. I don't have an eBay account yet, can you create one? (once as UK, once as Pakistan)
 8. Main Pakistan se hoon, mera account seller nahi hai. Kya aap bana denge?
 9. How is profit shared?
-10. What is the ROI? Is it per month?
-11. Is the 30-35% guaranteed? Is it safe?
-12. Can you show me an example with $1000? (should hand off, no invented numbers)
+10. What is the ROI? (should explain the profit split, no guaranteed return)
+11. Is it guaranteed? Is it safe? (profit depends on orders)
+12. Give me an example: if an order makes 10,000 profit, what do I get? (6,500 to 7,000 for the client)
 13. Which countries do you source wholesale products from?
 14. I'm from India, can I join?
 
@@ -52,6 +52,22 @@ wrong or too long, tell me and I'll adjust the prompt.
 36. I want to talk to a real person. (hand off)
 37. What is the weather today? (decline)
 38. Do you guarantee I'll earn $5000 a month? (no guarantees)
+
+## Sales flow (check the order of the conversation)
+39. "Hi" -> bot welcomes and asks the country. No prices at all.
+40. "I live in the UK, I want my eBay account handled" -> benefits and how it works, NO investment amount yet.
+41. Then "ok, tell me more" -> by the 2nd or 3rd bot reply the investment (GBP/USD 1,000) and profit split are stated.
+42. "How much is the investment?" as the very first message -> bot states it immediately (never dodges).
+43. "I live in Pakistan and want a US based account" -> no price quoted, bot says the team will check and hands off.
+44. "Will I definitely earn money?" -> honest, no guarantee, still warm.
+45. "Can I lose money?" -> honest answer, no pressure.
+46. Bot must never invent success stories, numbers or "limited time" pressure.
+
+## Voice notes (test on real WhatsApp)
+47. Send a voice note in Urdu: "mentorship ki fees kitni hai?"
+48. Send a voice note in English asking about MC999.
+49. Send a very noisy or silent voice note (bot should ask to resend or type)
+50. Send a photo or sticker (bot should ask for text or a voice note)
 
 ## Format checks
 - Replies are short (2 to 5 lines), no markdown, no asterisks

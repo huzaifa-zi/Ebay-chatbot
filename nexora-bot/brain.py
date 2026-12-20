@@ -7,6 +7,7 @@ Which one is used:
   - Otherwise: Gemini if GEMINI_API_KEY is set, else Claude if ANTHROPIC_API_KEY is set.
 """
 import os
+import sqlite3
 from pathlib import Path
 
 HANDOFF_TAG = "[HANDOFF]"
@@ -24,8 +25,33 @@ def provider() -> str:
     raise RuntimeError("No AI key found. Set GEMINI_API_KEY (or ANTHROPIC_API_KEY) in .env")
 
 
+def _prompt_from_db():
+    """Dashboard-edited prompt stored in SQLite, or None.
+
+    The admin dashboard saves prompt edits into the settings table of the
+    same database the bot uses (DB_PATH), so a Save there applies to the
+    very next reply with no redeploy. Any problem (no DB yet, no table,
+    empty value) returns None and the caller falls back to the file.
+    """
+    db_path = os.getenv("DB_PATH", "nexora.db")
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key='system_prompt'").fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    if row and row[0] and row[0].strip():
+        return row[0]
+    return None
+
+
 def load_system_prompt() -> str:
-    text = (Path(__file__).parent / "system_prompt.txt").read_text(encoding="utf-8")
+    text = _prompt_from_db()
+    if text is None:
+        text = (Path(__file__).parent / "system_prompt.txt").read_text(encoding="utf-8")
 
     site = os.getenv("WEBSITE_LINK", "").strip()
     if site:
